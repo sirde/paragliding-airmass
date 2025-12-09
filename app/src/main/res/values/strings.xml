@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">AirMass XCTrack</string>
+    <string name="connection_status">Connection Status:</string>
+    <string name="connected">Connected</string>
+    <string name="disconnected">Disconnected</string>
+    <string name="input_values">Input Values</string>
+    <string name="calculated_values">Calculated Values</string>
+    <string name="temperature_hint">Temperature (°C)</string>
+    <string name="humidity_hint">Relative Humidity (%)</string>
+    <string name="pressure_hint">Static Air Pressure (hPa)</string>
+    <string name="potential_temp_label">Potential Temperature (θ):</string>
+    <string name="specific_humidity_label">Specific Humidity (q):</string>
+    <string name="start_transmission">Start Transmission</string>
+    <string name="stop_transmission">Stop Transmission</string>
+    <string name="nmea_preview">NMEA Preview:</string>
+</resources>
