@@ -1,9 +1,5 @@
 package com.airmass.xctrack.ui
 
-import android.Manifest
-import android.bluetooth.BluetoothAdapter
-import android.content.Intent
-import android.content.pm.PackageManager
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -13,23 +9,20 @@ import android.widget.Button
 import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
-import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import com.airmass.xctrack.R
-import com.airmass.xctrack.ble.BlePeripheralService
 import com.airmass.xctrack.calc.AtmosphericCalculator
 import com.airmass.xctrack.nmea.NmeaFormatter
+import com.airmass.xctrack.udp.UdpSender
 import com.google.android.material.textfield.TextInputEditText
 
 class MainActivity : AppCompatActivity() {
 
     companion object {
-        private const val REQUEST_BLUETOOTH_PERMISSIONS = 1
-        private const val REQUEST_ENABLE_BT = 2
         private const val TRANSMISSION_INTERVAL_MS = 1000L // 1 Hz
     }
 
-    private lateinit var bleService: BlePeripheralService
+    private var udpSender: UdpSender? = null
     private var isTransmitting = false
 
     private val handler = Handler(Looper.getMainLooper())
@@ -37,6 +30,7 @@ class MainActivity : AppCompatActivity() {
 
     // UI Components
     private lateinit var statusValue: TextView
+    private lateinit var portInput: TextInputEditText
     private lateinit var temperatureInput: TextInputEditText
     private lateinit var humidityInput: TextInputEditText
     private lateinit var pressureInput: TextInputEditText
@@ -50,8 +44,6 @@ class MainActivity : AppCompatActivity() {
         setContentView(R.layout.activity_main)
 
         initializeUI()
-        initializeBleService()
-        checkPermissions()
 
         // Update calculated values when inputs change
         val inputWatcher = object : TextWatcher {
@@ -68,10 +60,12 @@ class MainActivity : AppCompatActivity() {
 
         // Initial calculation
         updateCalculatedValues()
+        updateConnectionStatus(false)
     }
 
     private fun initializeUI() {
         statusValue = findViewById(R.id.statusValue)
+        portInput = findViewById(R.id.portInput)
         temperatureInput = findViewById(R.id.temperatureInput)
         humidityInput = findViewById(R.id.humidityInput)
         pressureInput = findViewById(R.id.pressureInput)
@@ -86,40 +80,6 @@ class MainActivity : AppCompatActivity() {
             } else {
                 startTransmission()
             }
-        }
-    }
-
-    private fun initializeBleService() {
-        bleService = BlePeripheralService(this)
-
-        bleService.onConnectionStateChanged = { isConnected ->
-            runOnUiThread {
-                updateConnectionStatus(isConnected)
-            }
-        }
-    }
-
-    private fun checkPermissions() {
-        val permissions = mutableListOf<String>()
-
-        if (ContextCompat.checkSelfPermission(this, Manifest.permission.BLUETOOTH_ADVERTISE)
-            != PackageManager.PERMISSION_GRANTED
-        ) {
-            permissions.add(Manifest.permission.BLUETOOTH_ADVERTISE)
-        }
-
-        if (ContextCompat.checkSelfPermission(this, Manifest.permission.BLUETOOTH_CONNECT)
-            != PackageManager.PERMISSION_GRANTED
-        ) {
-            permissions.add(Manifest.permission.BLUETOOTH_CONNECT)
-        }
-
-        if (permissions.isNotEmpty()) {
-            ActivityCompat.requestPermissions(
-                this,
-                permissions.toTypedArray(),
-                REQUEST_BLUETOOTH_PERMISSIONS
-            )
         }
     }
 
@@ -145,44 +105,36 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun updateConnectionStatus(isConnected: Boolean) {
-        if (isConnected) {
-            statusValue.text = "Connected"
+    private fun updateConnectionStatus(isActive: Boolean) {
+        if (isActive) {
+            statusValue.text = "Transmitting"
             statusValue.setTextColor(ContextCompat.getColor(this, android.R.color.holo_green_dark))
         } else {
-            statusValue.text = "Disconnected"
+            statusValue.text = "Stopped"
             statusValue.setTextColor(ContextCompat.getColor(this, android.R.color.holo_red_dark))
         }
     }
 
     private fun startTransmission() {
-        if (!bleService.isSupported()) {
-            Toast.makeText(this, "BLE not supported on this device", Toast.LENGTH_SHORT).show()
+        val port = portInput.text.toString().toIntOrNull()
+        if (port == null || port < 1024 || port > 65535) {
+            Toast.makeText(this, "Invalid port number (1024-65535)", Toast.LENGTH_SHORT).show()
             return
         }
 
-        if (!bleService.isBluetoothEnabled()) {
-            val enableBtIntent = Intent(BluetoothAdapter.ACTION_REQUEST_ENABLE)
-            if (ActivityCompat.checkSelfPermission(
-                    this,
-                    Manifest.permission.BLUETOOTH_CONNECT
-                ) != PackageManager.PERMISSION_GRANTED
-            ) {
-                checkPermissions()
-                return
-            }
-            startActivityForResult(enableBtIntent, REQUEST_ENABLE_BT)
-            return
-        }
-
-        if (!bleService.start()) {
-            Toast.makeText(this, "Failed to start BLE service", Toast.LENGTH_SHORT).show()
+        udpSender = UdpSender(port)
+        if (!udpSender!!.start()) {
+            Toast.makeText(this, "Failed to start UDP sender", Toast.LENGTH_SHORT).show()
             return
         }
 
         isTransmitting = true
         startStopButton.text = "Stop Transmission"
         startStopButton.setBackgroundColor(ContextCompat.getColor(this, android.R.color.holo_red_dark))
+        updateConnectionStatus(true)
+
+        // Disable port editing during transmission
+        portInput.isEnabled = false
 
         // Start periodic transmission
         transmissionRunnable = object : Runnable {
@@ -193,7 +145,11 @@ class MainActivity : AppCompatActivity() {
         }
         handler.post(transmissionRunnable!!)
 
-        Toast.makeText(this, "BLE advertising started. Connect from XCTrack.", Toast.LENGTH_LONG).show()
+        Toast.makeText(
+            this,
+            "Sending NMEA data to localhost:$port\nConfigure XCTrack to listen on this port",
+            Toast.LENGTH_LONG
+        ).show()
     }
 
     private fun stopTransmission() {
@@ -204,9 +160,13 @@ class MainActivity : AppCompatActivity() {
         transmissionRunnable?.let { handler.removeCallbacks(it) }
         transmissionRunnable = null
 
-        bleService.stop()
-        updateConnectionStatus(false)
+        udpSender?.stop()
+        udpSender = null
 
+        // Re-enable port editing
+        portInput.isEnabled = true
+
+        updateConnectionStatus(false)
         Toast.makeText(this, "Transmission stopped", Toast.LENGTH_SHORT).show()
     }
 
@@ -219,42 +179,10 @@ class MainActivity : AppCompatActivity() {
             val data = AtmosphericCalculator.calculateAll(temperature, humidity, pressure)
             val nmea = NmeaFormatter.formatBoth(data)
 
-            bleService.sendData(nmea)
+            udpSender?.sendData(nmea)
 
         } catch (e: Exception) {
             // Silently ignore transmission errors
-        }
-    }
-
-    override fun onRequestPermissionsResult(
-        requestCode: Int,
-        permissions: Array<out String>,
-        grantResults: IntArray
-    ) {
-        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
-
-        if (requestCode == REQUEST_BLUETOOTH_PERMISSIONS) {
-            if (grantResults.all { it == PackageManager.PERMISSION_GRANTED }) {
-                Toast.makeText(this, "Permissions granted", Toast.LENGTH_SHORT).show()
-            } else {
-                Toast.makeText(
-                    this,
-                    "Bluetooth permissions required for this app",
-                    Toast.LENGTH_LONG
-                ).show()
-            }
-        }
-    }
-
-    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
-        super.onActivityResult(requestCode, resultCode, data)
-
-        if (requestCode == REQUEST_ENABLE_BT) {
-            if (resultCode == RESULT_OK) {
-                startTransmission()
-            } else {
-                Toast.makeText(this, "Bluetooth must be enabled", Toast.LENGTH_SHORT).show()
-            }
         }
     }
 

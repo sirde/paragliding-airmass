@@ -6,6 +6,7 @@ import android.bluetooth.BluetoothAdapter
 import android.bluetooth.BluetoothDevice
 import android.bluetooth.BluetoothGatt
 import android.bluetooth.BluetoothGattCharacteristic
+import android.bluetooth.BluetoothGattDescriptor
 import android.bluetooth.BluetoothGattServer
 import android.bluetooth.BluetoothGattServerCallback
 import android.bluetooth.BluetoothGattService
@@ -92,7 +93,7 @@ class BlePeripheralService(private val context: Context) {
         override fun onDescriptorWriteRequest(
             device: BluetoothDevice,
             requestId: Int,
-            descriptor: android.bluetooth.BluetoothGattDescriptor,
+            descriptor: BluetoothGattDescriptor,
             preparedWrite: Boolean,
             responseNeeded: Boolean,
             offset: Int,
@@ -187,9 +188,9 @@ class BlePeripheralService(private val context: Context) {
             )
 
             // Add descriptor for notifications
-            val descriptor = android.bluetooth.BluetoothGattDescriptor(
+            val descriptor = BluetoothGattDescriptor(
                 UUID.fromString("00002902-0000-1000-8000-00805f9b34fb"),
-                android.bluetooth.BluetoothGattDescriptor.PERMISSION_WRITE
+                BluetoothGattDescriptor.PERMISSION_WRITE
             )
             characteristic.addDescriptor(descriptor)
 
