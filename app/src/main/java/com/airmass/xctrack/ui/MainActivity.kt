@@ -15,6 +15,7 @@ import com.airmass.xctrack.calc.AtmosphericCalculator
 import com.airmass.xctrack.nmea.NmeaFormatter
 import com.airmass.xctrack.udp.UdpSender
 import com.google.android.material.textfield.TextInputEditText
+import java.util.Locale
 
 class MainActivity : AppCompatActivity() {
 
@@ -91,8 +92,9 @@ class MainActivity : AppCompatActivity() {
 
             val data = AtmosphericCalculator.calculateAll(temperature, humidity, pressure)
 
-            potTempValue.text = String.format("%.2f K", data.potentialTemperatureKelvin)
-            specHumValue.text = String.format("%.2f g/kg", data.specificHumidityGPerKg)
+            val potTempCelsius = data.potentialTemperatureKelvin - 273.15
+            potTempValue.text = String.format(Locale.US, "%.2f °C", potTempCelsius)
+            specHumValue.text = String.format(Locale.US, "%.2f g/kg", data.specificHumidityGPerKg)
 
             // Update NMEA preview
             val nmea = NmeaFormatter.formatBoth(data)

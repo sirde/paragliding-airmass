@@ -1,6 +1,7 @@
 package com.airmass.xctrack.nmea
 
 import com.airmass.xctrack.calc.AtmosphericCalculator
+import java.util.Locale
 
 /**
  * NMEA sentence formatter for XCTrack protocols
@@ -65,12 +66,13 @@ object NmeaFormatter {
      * @return Formatted XCTOD sentence
      */
     fun formatXCTOD(data: AtmosphericCalculator.AtmosphericData): String {
-        val potTemp = String.format("%.2f", data.potentialTemperatureKelvin)
-        val specHum = String.format("%.2f", data.specificHumidityGPerKg)
-        val relHum = String.format("%.1f", data.relativeHumidityPercent)
+        val potTempCelsius = data.potentialTemperatureKelvin - 273.15
+        val potTemp = String.format(Locale.US, "%.2f", potTempCelsius)
+        val specHum = String.format(Locale.US, "%.2f", data.specificHumidityGPerKg)
+        val relHum = String.format(Locale.US, "%.1f", data.relativeHumidityPercent)
 
         return "$" + "XCTOD," +
-                "Pot Temp,$potTemp K," +
+                "Pot Temp,$potTemp °C," +
                 "Spec Hum,$specHum g/kg," +
                 "Rel Hum,$relHum %\n"
     }
